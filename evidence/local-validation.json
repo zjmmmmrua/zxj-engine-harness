@@ -1,0 +1,46 @@
+{
+  "candidate": "r4",
+  "source_sha256": {
+    "baselines/__init__.py": "3363d6112a78e5b4de3508da13e543708fc6a9019c65f3c8bcecb5178a321d7a",
+    "baselines/data.py": "6099e312829ac3aaf48209ec1f618532c4a8552fedf73f09cf31c8876261db65",
+    "baselines/model.py": "60329d1fefb09717dfa71bba6896baf31aa56e23690dec43d806029569996e93",
+    "contest_harness/__init__.py": "eb610b6a10989bb099b5d8ff17f6fa21fbe0ec74d1755fdd49c8334b7b69d390",
+    "contest_harness/__main__.py": "f7823547b47bbcd01220fb07ed71a2f0555e5ad5f5f3862cf2fbd149e3002f3a",
+    "contest_harness/cli.py": "989160095a767588eac1bedb599369a23b631396b0d7b8053d9fbefdad64ed7e",
+    "contest_harness/data.py": "b4337be78fd48154702ec34520448185c670979f6de2caeb37b0b358694b5508",
+    "contest_harness/errors.py": "34bade6079dd8ee3224313d4a6808f13598d7fe18dd0fe99c2a56aa375a5ea7a",
+    "contest_harness/predict.py": "2d6a4d5f5a5d41ed3103e7f2783bfd27c0e47581379e1d7390a09c5c28311df5",
+    "contest_harness/protocol.py": "045442fed217ece668decb7a3e47aea1b6ddedd68e46b2bbcf56194ac22df93e",
+    "contest_harness/round.py": "1353ca35ccddcadb67c3bcf67cf192a7bea52e017ad9379344b6c693f286a296",
+    "contest_harness/transport.py": "ad44a367c6b75b2b0ea067dcdd9432834cb5dd3c739d994a62ec86dcb19888f8",
+    "contest_submission.py": "672968e181af76d03aa394b89b3788c7ba40597188288a7d2441748355db2f6a",
+    "Dockerfile": "a43c47e2f04382685d6cf07dde7bab9344302b75f931a50bd784db8e9ab4f363",
+    "harness.py": "6ef17e7dfd73558daf8464f7be8b1e963ccf103c76638c623911ec5c334c93f5"
+  },
+  "validation": {
+    "A": {
+      "rounds": 10,
+      "selected_public_metric": 0.7371174988124154,
+      "source": "r4",
+      "replayed_decision": true,
+      "metadata_removed": true
+    },
+    "B": {
+      "rounds": 10,
+      "selected_public_metric": 302.24472699682934,
+      "source": "r4",
+      "replayed_decision": true,
+      "metadata_removed": true
+    },
+    "C": {
+      "rounds": 10,
+      "selected_public_metric": 50.95431160018253,
+      "source": "r4",
+      "replayed_decision": true,
+      "metadata_removed": true
+    }
+  },
+  "actual_pytrio": false,
+  "official_drift_stream": false,
+  "validation_reused_for_selection": true
+}
