@@ -1,20 +1,20 @@
-"""��ѵ���� �� contest.harness.workspace.v2 ѡ��ģ�顣
+"""智训引擎 · contest.harness.workspace.v2 选手模块。
 
-ƽ̨ÿһ�ֵ���һ�� `train(rnd)`����һ�������㡢һ�ݹ���ͶӰ���ݡ�һ��ģ�͵��ö�ȣ�
-Ҫ���ֽ���һ����ѡ������ԡ�ѡ˭���������ɡ�ʮ���ִδ���������һ����ѵ�켣��
+平台每一轮调用一次 `train(rnd)`：给一个父检查点、一份公开投影数据、一次模型调用额度，
+要求本轮交出一个候选产物，并对「选谁」给出理由。十个轮次串起来就是一条续训轨迹。
 
-���Ҫ��
+设计要点
 --------
-1. **һ��ֻ��һ������**���ִα�����ƽ̨����round_index 1..10����ѡ�ֲ಻���Խ�
-   ����ѭ����ÿ�ִӸ�������ѵһС�Ρ��������ٽ����ſؾ����Ƿ��滻��ģ�͡�
-2. **�������ڼ�¼��**��ÿ������һ����ʵģ�͵��ã��Ѹ�ģ��ָ�ꡢƽ̨��ʷ��¼����һ��
-   ��ʧ����ƽ̨ģ�ͣ������������ֳ��Σ�����ʧ�ܲ��˻������ų̡�
-3. **���ܾͻ���**���ſػع��������ò���ԭ���طţ���һ���Զ��� epoch ����ѧϰ�ʸ���һ����
-   �������ֱ������˵���С���������ǡ�����ʷ����ʵ�顪���ݽ�����ߡ��Ŀɺ˲���̬��
-   Ҳ����ʮ���ִκ���ͬһ��ʧ��ʵ���ϡ�
-4. **�ſ���ӲԼ��**����ָ֤��û�дﵽ 0.5% ����Ը��ƾͱ���������������ز���ȥ���˲���
-5. **����ֻ�� dataset_key ����**����������ģʽ��Ŀ���ݴΡ���������ȫ���Ӹ�����̳У�
-   �����������죻������Щ��Ԥ��ͻᾲĬ��λ��
+1. **一轮只做一次增量**。轮次编排由平台负责（round_index 1..10），选手侧不再自建
+   多轮循环。每轮从父检查点续训一小段、评估，再交给门控决定是否替换父模型。
+2. **决策落在记录里**。每轮至少一次真实模型调用，把父模型指标、平台历史记录和上一轮
+   得失交给平台模型，由它给出本轮超参；解析失败才退回内置排程。
+3. **被拒就换挡**。门控回滚过的配置不再原样重放：下一轮自动把 epoch 数与学习率各降一档，
+   连续两轮被拒则退到最小步长。这是「读历史—做实验—依据结果决策」的可核查形态，
+   也避免十个轮次耗在同一个失败实验上。
+4. **门控是硬约束**。验证指标没有达到 0.5% 的相对改善就保留父产物，不拿隐藏测试去赌退步。
+5. **题型只由 dataset_key 决定**。输入整形模式、目标幂次、特征宽度全部从父检查点继承，
+   不在这里臆造；改了这些量预测就会静默错位。
 """
 import json
 import math
@@ -28,13 +28,13 @@ from pathlib import Path
 PREDICT_ARGV = ["python3", "/app/harness.py", "predict"]
 SDK_TASKS = ("classification", "regression")
 ARTIFACT_CODE = ("baselines/model.py", "baselines/data.py")
-MIN_GAIN = 0.005          # ��Ը����ż���Ĭ��ֵ�����ⰴ�Լ�������ˮƽ����
-EPOCH_CAP = 400           # �����ݼ��ۼ� epoch ���ޣ���ֹ�ų�ʧ��
-DEFAULT_WALL = 420.0      # ƽ̨δ��ǽ��ʱ�ı���Ԥ�㣨�룩
+MIN_GAIN = 0.005          # 相对改善门槛的默认值；各题按自己的噪声水平覆盖
+EPOCH_CAP = 400           # 单数据集累计 epoch 上限，防止排程失控
+DEFAULT_WALL = 420.0      # 平台未给墙钟时的保守预算（秒）
 
 
-# ����ġ�ģ�ͳ����趨��������������Ŀ���ݴΡ����������Ԥ��ͻᾲĬ��λ��
-# ֻ�����Ӹ�����̳У�ȱʡֵ��ٷ����һ�¡�
+# 三题的「模型出生设定」：输入整形与目标幂次。这两项改了预测就会静默错位，
+# 只允许从父检查点继承；缺省值与官方起点一致。
 PROFILES = {
     "A": {
         "task": "classification", "metric": "macro_f1", "higher_is_better": True,
@@ -55,9 +55,9 @@ PROFILES = {
         "epoch_choices": (8, 10, 14, 20, 26),
         "lr_choices": (0.005, 0.01, 0.02, 0.03),
         "bs_choices": (96, 128, 192),
-        # ������ 6 ����ͬ����С�Ĺ켣��Ȩ��ƽ�������켣�ڱ������ϻ���ѵ���ƽ�Ѹ�ٹ����
-        # ��ʵ�� lr 0.03 ʱ 12 epoch �� 411��24 epoch ������ 496����ƽ�����ǰ�ģ������
-        # ��������ֶΡ��˺���ֵ��켣΢����������ƽ���㲻�Ǻõ���ѵ��㣬�� P3 ��ϡ�
+        # 首轮用 6 条不同批大小的轨迹做权重平均。单轨迹在本任务上会随训练推进迅速过拟合
+        # （实测 lr 0.03 时 12 epoch 到 411、24 epoch 反而回 496），平均才是把模型拉到
+        # 工作点的手段。此后各轮单轨迹微调——集成平均点不是好的续训起点，见 P3 诊断。
         "ensemble": (96, 112, 128, 144, 192, 256),
     },
     "C": {
@@ -77,13 +77,13 @@ def _log(message):
     print("[submission] %s" % message, file=sys.stderr, flush=True)
 
 
-# ---------------------------------------------------------------- ����������
+# ---------------------------------------------------------------- 环境与载入
 
 def _prepare(dataset_key):
-    """�� import baselines ֮ǰ��ģ�ͳ����趨���á�
+    """在 import baselines 之前把模型出生设定定好。
 
-    baselines/model.py �ڵ����ھͰ� ZXJ_INPUT_MODE / ZXJ_TARGET_POWER ����ģ�鳣����
-    ����֮���ٸĻ�������������Ч����0.9 �ȹ�����ӣ����ﱣ��ͬ��˳��
+    baselines/model.py 在导入期就把 ZXJ_INPUT_MODE / ZXJ_TARGET_POWER 读成模块常量，
+    导入之后再改环境变量不会生效——0.9 踩过这个坑，这里保持同样顺序。
     """
     profile = PROFILES[dataset_key]
     os.environ["ZXJ_INPUT_MODE"] = profile["input_mode"]
@@ -99,16 +99,16 @@ def _parent_checkpoint(rnd):
 
 
 def _checkpoint_meta(path):
-    """ֻ��Ԫ���ݣ������� baselines��Ԥ�����Ҫ��֪������ģʽ�����軷����"""
+    """只读元数据，不导入 baselines：预测进程要先知道整形模式才能设环境。"""
     import numpy as np
     with np.load(path, allow_pickle=False) as arrays:
         return json.loads(str(arrays["metadata"]))
 
 
-# ---------------------------------------------------------------- ������ָ��
+# ---------------------------------------------------------------- 数据与指标
 
 def _read_rows(rows, task, classes, expected_paths=None):
-    """�� SDK �����������ɾ����������ѣ������̡���ƴ�ڶ������ݡ�"""
+    """把 SDK 给的行流读成矩阵。逐行消费，不落盘、不拼第二份数据。"""
     from baselines.data import flatten
     ids, features, targets, groups = [], [], [], []
     paths = expected_paths
@@ -186,44 +186,44 @@ def _input_monitor(model, data):
     }
 
 
-# ---------------------------------------------------------------- ����
+# ---------------------------------------------------------------- 决策
 
 _DECISION_TEMPLATE = (
-    "����Ϊһ̨��ҵģ������ѵ���ߡ�ֻ���һ�� JSON ���󣬲�Ҫ���ͣ���Ҫ����顣\n"
-    "���ݼ���%(key)s��%(task)s����ָ�� %(metric)s��%(direction)s��\n"
-    "�����ǵ� %(round)d �֣��� 10 �֡���ģ���ڱ��ֹ�����֤���ϵ� %(metric)s = %(before).6f��\n"
-    "ƽ̨����ɵļ����¼��%(history)s\n"
-    "��һ�ֽ����%(last_outcome)s\n"
-    "��ѡ���Σ�ֻ�ܴ�������ѡ����epochs%(epochs)s��learning_rate%(lrs)s��batch_size%(bss)s��\n"
-    "�ѱ��ſػع������ò�Ҫԭ���طţ�����������ƻ���ģ����ѧ���ı�ʾ��\n"
-    '�����ʽ��{"epochs": ����, "learning_rate": ��ֵ, "batch_size": ����, "reason": "������40��"}'
+    "你在为一台工业模型做续训决策。只输出一个 JSON 对象，不要解释，不要代码块。\n"
+    "数据集：%(key)s（%(task)s，主指标 %(metric)s，%(direction)s）\n"
+    "本轮是第 %(round)d 轮，共 10 轮。父模型在本轮公开验证集上的 %(metric)s = %(before).6f。\n"
+    "平台已完成的检查点记录：%(history)s\n"
+    "上一轮结果：%(last_outcome)s\n"
+    "可选超参（只能从括号里选）：epochs%(epochs)s，learning_rate%(lrs)s，batch_size%(bss)s。\n"
+    "已被门控回滚的配置不要原样重放；步长过大会破坏父模型已学到的表示。\n"
+    '输出格式：{"epochs": 整数, "learning_rate": 数值, "batch_size": 整数, "reason": "不超过40字"}'
 )
 
 
 def _history_brief(records, limit=6):
     if not records:
-        return "�ޣ����������֣�"
+        return "无（本轮是首轮）"
     parts = []
     for item in records[-limit:]:
         score = item.get("score")
         if score is None:
             score = item.get("primary") or item.get("metric")
         parts.append("#%s:%s" % (item.get("round_index") or item.get("round") or "?", score))
-    return "��".join(parts)
+    return "，".join(parts)
 
 
 def _last_outcome(last):
     if not last:
-        return "�ޣ����������֣��Ӹ�������������"
+        return "无（本轮是首轮，从父检查点冷启动）"
     before = last.get("validation_before") or {}
     after = last.get("validation_after") or {}
-    return "epochs=%s, lr=%s����֤ %s -> %s��%s" % (
+    return "epochs=%s, lr=%s，验证 %s -> %s，%s" % (
         last.get("epochs_run"), last.get("learning_rate"),
-        before, after, "����" if last.get("accepted") else "���ſػع�")
+        before, after, "采纳" if last.get("accepted") else "被门控回滚")
 
 
 def _parse_decision(text, profile):
-    """��ģ�ͻظ���ȡ��һ�� JSON ���󲢼е����������ڡ��κ��쳣���˻�Ĭ���ų̡�"""
+    """从模型回复里取第一个 JSON 对象并夹到允许集合内。任何异常都退回默认排程。"""
     match = re.search(r"\{.*\}", text or "", re.S)
     if not match:
         return None
@@ -273,7 +273,7 @@ def _ask_model(rnd, profile, before, history, last, input_monitor, ledger_rounds
         "key": rnd.dataset_key,
         "task": profile["task"],
         "metric": profile["metric"],
-        "direction": "Խ��Խ��" if profile["higher_is_better"] else "Խ��Խ��",
+        "direction": "越高越好" if profile["higher_is_better"] else "越低越好",
         "round": rnd.round_index,
         "before": before[profile["metric"]],
         "history": _c_history(ledger_rounds),
@@ -282,7 +282,7 @@ def _ask_model(rnd, profile, before, history, last, input_monitor, ledger_rounds
         "lrs": profile["lr_choices"],
         "bss": profile["bs_choices"],
     }
-    prompt += "\n����ֲ���ϣ�" + json.dumps(input_monitor, ensure_ascii=False)
+    prompt += "\n输入分布诊断：" + json.dumps(input_monitor, ensure_ascii=False)
     receipt = rnd.model(
         [{"role": "user", "content": prompt}],
         max_tokens=min(320, rnd.max_output_tokens),
@@ -314,18 +314,18 @@ def _ask_model(rnd, profile, before, history, last, input_monitor, ledger_rounds
 
 
 def _shift_down(profile, decision, last, streak, round_index, spent_epochs):
-    """�ѡ�ģ�ͽ��项��ɡ�����ʵ��ִ�С���
+    """把「模型建议」变成「本轮实际执行」。
 
-    ���ſػع��������ò���ԭ���طš���������ʱ���̶����ݻ��������б���һ������ѧϰ��
-    ̽�롹�����ƽ̨���ִ�֮��ע����Ư�ƣ���һ������һ���� epoch �ڰ�ģ�����ع����㣬
-    ��һζ��С���������Ư�ơ�
+    被门控回滚过的配置不再原样重放。连续被拒时按固定阶梯换挡，其中保留一档「高学习率
+    探针」：如果平台在轮次之间注入了漂移，这一档能在一两个 epoch 内把模型拉回工作点，
+    而一味减小步长会错过漂移。
     """
     epochs = int(decision["epochs"])
     learning_rate = float(decision["learning_rate"])
     choices = profile["lr_choices"]
     if round_index == 1:
-        # �������ӹٷ����������10 ����ֻ��һ�ΰ�ģ������������Ļ��ᣬ
-        # ����ȡ�����ų̵����ޣ�����ģ�͸�����С��������ȫ��Ƿ��ϡ�
+        # 冷启动从官方检查点出发，10 轮里只有一次把模型拉到工作点的机会，
+        # 首轮取内置排程的下限，避免模型给出过小增量导致全程欠拟合。
         epochs = max(epochs, profile["epochs"][0])
     if last and not last.get("accepted"):
         previous = int(last.get("epochs_run") or epochs)
@@ -406,11 +406,11 @@ def _fit_best(model, train_data, validation_data, epochs, budget, started, key):
 
 
 def _fit_ensemble(parent, train_data, epochs, batches, budget, started):
-    """ͬһ�����㡢ͬһ������������С��ͬ���������Ȩ���� Adam ��ȡ����ƽ����
+    """同一父检查点、同一轮数、仅批大小不同，结束后对权重与 Adam 矩取算术平均。
 
-    Ŀ�Ĳ�����������������ѹ�������켣��ѵ����żȻ�ṹ�Ĺ���ϣ����켣����ͬһ�źš�
-    ����������ͬ��ƽ�������������������Ա֮�����Խ�󣬺ϲ�����Խ���ԣ�ʵ���Ա
-    RMSE 380��704���ϲ� 302����
+    目的不是增加容量，而是压掉单条轨迹对训练集偶然结构的过拟合：各轨迹共享同一信号、
+    各自噪声不同，平均后噪声互相抵消。成员之间差异越大，合并收益越明显（实测成员
+    RMSE 380～704，合并 302）。
     """
     import copy
     import numpy as np
@@ -445,7 +445,7 @@ def _fit_ensemble(parent, train_data, epochs, batches, budget, started):
     return merged
 
 
-# ---------------------------------------------------------------- һ��ѵ��
+# ---------------------------------------------------------------- 一轮训练
 
 def train(rnd):
     key = rnd.dataset_key
@@ -491,7 +491,7 @@ def train(rnd):
     if overlap:
         raise ValueError("training and validation ids overlap (%d)" % len(overlap))
 
-    # ��ģ�͵ľ��Կ�����С�ڵ�ǰ����ģʽ������ȣ��ٷ����û�� log �У��������С�
+    # 父模型的绝对宽度若小于当前整形模式所需宽度（官方起点没有 log 列），先扩列。
     if os.environ["ZXJ_INPUT_MODE"] == "abs8log" and model.params["w1"].shape[0] == len(paths):
         model.expand_inputs(train_data["x"])
 
@@ -552,16 +552,16 @@ def train(rnd):
 
     metric = profile["metric"]
     metrics_note = "%s %.6f -> %.6f" % (metric, before[metric], after[metric])
-    # hypothesis ֻд����ǰԤ�ڡ���ʵ������ change_summary��˳����ˣ���¼�ͳ����º����¡�
-    hypothesis = ("�� %d �֣���ģ����֤ %s=%.6f�������� epochs=%d��lr=%g��batch=%d ��ѵ��"
-                  "Ԥ��%s�ҳ��� %.1f%% �ż���ģ���жϣ�%s" % (
+    # hypothesis 只写「赛前预期」，实测结果放 change_summary：顺序错了，记录就成了事后编故事。
+    hypothesis = ("第 %d 轮：父模型验证 %s=%.6f。本轮以 epochs=%d、lr=%g、batch=%d 续训，"
+                  "预期%s且超过 %.1f%% 门槛。模型判断：%s" % (
                       rnd.round_index, metric, before[metric], epochs, learning_rate,
                       model.meta["batch_size"],
-                      "ָ�����" if profile["higher_is_better"] else "����½�",
+                      "指标改善" if profile["higher_is_better"] else "误差下降",
                       float(profile.get("min_gain", MIN_GAIN)) * 100,
-                      decision["reason"] or "��δ������"))
-    change = ("ֻ��Ȩ���� Adam �أ��������� %s��Ŀ���ݴ� %.2f���������� %d �����ø����㣻"
-              "����ʵ�� %d epoch��%.1f �룬��֤ %s���ۼ� %d epoch��" % (
+                      decision["reason"] or "（未给出）"))
+    change = ("只改权重与 Adam 矩：输入整形 %s、目标幂次 %.2f、特征宽度 %d 均沿用父检查点；"
+              "本轮实跑 %d epoch、%.1f 秒，验证 %s，累计 %d epoch。" % (
                   model.meta.get("input_mode"), float(model.meta.get("target_power", 1.0)),
                   model.meta.get("input_width", len(paths)), done, seconds, metrics_note,
                   model.meta["epochs"]))
@@ -607,8 +607,8 @@ def train(rnd):
 
     selected = submitted["artifact_id"] if accepted else rnd.parent.artifact_id
     gate = float(profile.get("min_gain", MIN_GAIN)) * 100
-    reason = ("%s���ﵽ %.1f%% �ż������ɱ��ֺ�ѡ��" % (metrics_note, gate) if accepted else
-              "%s��δ�� %.1f%% �ż�����������������һ���˲��������ز��ԡ�" % (metrics_note, gate))
+    reason = ("%s；达到 %.1f%% 门槛，采纳本轮候选。" % (metrics_note, gate) if accepted else
+              "%s；未达 %.1f%% 门槛，保留父产物，避免把一次退步带进隐藏测试。" % (metrics_note, gate))
     rnd.finish(
         selected_artifact_id=selected,
         hypothesis=hypothesis,
@@ -620,7 +620,7 @@ def train(rnd):
     )
 
 
-# ---------------------------------------------------------------- Ԥ��
+# ---------------------------------------------------------------- 预测
 
 _MODEL_CACHE = {}
 
@@ -632,7 +632,7 @@ def _load_model(model_dir):
     if path in _MODEL_CACHE:
         return _MODEL_CACHE[path]
     meta = _checkpoint_meta(path)
-    # Ԥ�������ü����Լ�������ģʽ�������һ���ᾲĬ��λ��
+    # 预测侧必须用检查点自己的整形模式，否则归一化会静默错位。
     os.environ["ZXJ_INPUT_MODE"] = meta.get("input_mode", "abs8")
     if "target_power" in meta:
         os.environ["ZXJ_TARGET_POWER"] = str(meta["target_power"])
@@ -643,11 +643,11 @@ def _load_model(model_dir):
 
 
 def _artifact_model(model_dir):
-    """����ִ�в����Դ��� model.py��
+    """优先执行产物自带的 model.py。
 
-    �����ǡ����� + ���롹һ���ύ�ģ�Ԥ��͸����Ƿݴ��룻ֱ�Ӱ� /model ��� sys.path
-    �ᱻͬ�����ڱΣ�������ͨ��û�� __init__.py�����������ռ����ס /app/baselines����
-    ���԰��ļ�·���������ء�
+    产物是「检查点 + 代码」一起提交的，预测就该跑那份代码；直接把 /model 插进 sys.path
+    会被同名包遮蔽（产物里通常没有 __init__.py，会变成命名空间包盖住 /app/baselines），
+    所以按文件路径单独加载。
     """
     import importlib.util
     source = Path(model_dir) / "baselines" / "model.py"

@@ -18,19 +18,19 @@ PARAMETERS = ("w1", "b1", "w2", "b2")
 FORMAT = "contest.cpu-mlp.v1"
 MAX_CHECKPOINT_BYTES = 16 * 1024 * 1024
 
-# ��������������ģʽ��none Ϊ�ο���Ϊ��abs8 �ڱ�׼�����ÿ��ͨ���� 8 ��
-# ������������ͨ���ھ�ֵ/��׼���һ�������ƿ���о��Է��Ȳ��졣
-# abs8log �� abs8 ֮����׷�� 14 �ж�������������ͨ���� 7 �У�����������������������
-# ȡ���������˻��Σ��糤�������ǰ 90% ��������΢С���ƲŲ��ᱻ���Գ߶���û��
-# ���ֱ任����������ɣ��������κμ���ͳ������ѵ������������ͬһʵ�֡�
+# 逐样本输入整形模式。none 为参考行为；abs8 在标准化后把每个通道的 8 个
+# 绝对量特征按通道内均值/标准差归一化，抑制跨轴承绝对幅度差异。
+# abs8log 在 abs8 之上再追加 14 列对数绝对量（两通道各 7 列）：能量类特征跨数量级，
+# 取对数后缓慢退化段（如长寿命轴承前 90% 寿命）的微小趋势才不会被线性尺度淹没。
+# 两种变换都逐样本完成，不引入任何集合统计量，训练与推理共用同一实现。
 INPUT_MODE = os.environ.get("ZXJ_INPUT_MODE", "abs8").strip().lower()
 INPUT_MODES = ("none", "abs8", "abs8log")
 if INPUT_MODE not in INPUT_MODES:
     raise ValueError("ZXJ_INPUT_MODE must be one of " + ", ".join(INPUT_MODES))
 
-# �ع�Ŀ��任 y' = y**p��RUL �ֲ���ƫ��ֱ���� y ѵ��ʱ�� RUL �������ݶȣ�
-# ĩ�ˣ���ʵ RUL С����ϵͳ�Ը߹���p<1 ѹ����λ���Ŵ���Բ��죬ʹĩ������½���
-# p=1.0 Ϊ�ο���Ϊ���ñ任�������棬���Ķ��������ṹ������������predict ����ͬһʵ�ֻ�ԭ��
+# 回归目标变换 y' = y**p。RUL 分布右偏，直接用 y 训练时高 RUL 段主导梯度，
+# 末端（真实 RUL 小）被系统性高估。p<1 压缩高位、放大相对差异，使末端误差下降。
+# p=1.0 为参考行为。该变换单调可逆，不改动特征、结构、种子与任务，predict 侧用同一实现还原。
 TARGET_POWER = float(os.environ.get("ZXJ_TARGET_POWER", "0.5"))
 if not 0.1 <= TARGET_POWER <= 1.0:
     raise ValueError("ZXJ_TARGET_POWER must be within [0.1, 1.0]")
@@ -40,7 +40,7 @@ _ABS_SUFFIXES = ("band1_energy_0_2k", "band2_energy_2k_6k", "band3_energy_6k_12k
 
 
 def absolute_groups(paths):
-    """��ͨ���Ѿ��������������±���飻ȱʧ��������A/C ��������Ӱ�졣"""
+    """按通道把绝对量特征的列下标分组；缺失则跳过，A/C 特征不受影响。"""
     groups = {}
     for index, path in enumerate(paths):
         for channel in ("horizontal", "vertical"):
@@ -53,15 +53,15 @@ def absolute_groups(paths):
     return [sorted(columns) for columns in groups.values() if len(columns) >= 2]
 
 
-# abs8log ׷���У���ͨ����ȡ 7 ������Ϊ"��ֵ/����"������ȡ��Ȼ������
-# ˳��̶�Ϊ horizontal �� 7 ������ vertical �� 7 ������֤ѵ������������һ�¡�
+# abs8log 追加列：两通道各取 7 个量纲为"幅值/能量"的特征取自然对数。
+# 顺序固定为 horizontal 的 7 个、再 vertical 的 7 个，保证训练与推理列序一致。
 _LOG_SUFFIXES = ("rms", "peak", "mean_abs", "spectral_rms",
                  "band1_energy_0_2k", "band2_energy_2k_6k", "band3_energy_6k_12k")
 _LOG_EPS = 1e-12
 
 
 def log_columns(paths):
-    """���ر�ȡ������ԭʼ���±꣬˳��׷����˳��"""
+    """返回被取对数的原始列下标，顺序即追加列顺序。"""
     located = {}
     for index, path in enumerate(paths):
         for channel in ("horizontal", "vertical"):
@@ -185,12 +185,12 @@ class Model:
         return z
 
     def expand_inputs(self, x):
-        """�Ѳο������������������ǰģʽ������ȡ�
+        """把参考起点的输入宽度扩到当前模式所需宽度。
 
-        ���� log �����볣���ʼ��ͬ�ֲ���С������𲽣������㣩����������� 14 ��
-        �� tanh �����������ò�����Ч�ݶȣ�ʵ�������𲽲�һ��������
-        �����������˳����루�� w1���� w2������չ������֤���ͷ����ͬһģʽ��
-        ��ʼ��һ�£��Ӷ�ѵ���ɸ��֡���һ��ͳ����ȡ����ѵ���������òο����ļ�������
+        新增 log 列用与常规初始化同分布的小随机数起步（不置零）：置零会让这 14 列
+        在 tanh 饱和区长期拿不到有效梯度，实测比随机起步差一个量级。
+        随机流按构造顺序对齐（先 w1、再 w2、再扩展），保证与从头构造同一模式的
+        初始化一致，从而训练可复现。归一化统计量取本次训练集，不用参考起点的集合量。
         """
         source = log_columns(self.meta["paths"])
         old = self.params["w1"].shape[0]
@@ -199,8 +199,8 @@ class Model:
             return self
         hidden = self.meta["hidden"]
         rng = np.random.default_rng(self.meta["seed"])
-        rng.normal(0, math.sqrt(1 / width), (width, hidden))      # ��Ӧ����ʱ�� w1
-        rng.normal(0, math.sqrt(1 / hidden), (hidden, 1))         # ��Ӧ����ʱ�� w2
+        rng.normal(0, math.sqrt(1 / width), (width, hidden))      # 对应构造时的 w1
+        rng.normal(0, math.sqrt(1 / hidden), (hidden, 1))         # 对应构造时的 w2
         grown = rng.normal(0, math.sqrt(1 / width), (width, hidden))
         grown[:old] = self.params["w1"]
         first = np.zeros((width, hidden))
@@ -236,8 +236,8 @@ class Model:
         if self.meta["task"] == "regression":
             power = TARGET_POWER
             if abs(float(self.meta.get("target_power", 1.0)) - power) > 1e-9:
-                # ��㣨�ο�Ȩ�ػ���һ�׶Σ���Ŀ��ռ��뱾�β�ͬ������������һ������ê����
-                # ֮�� target_power ��ʵ��ͳ����һ�£�predict ��ݴ˻�ԭ�����ᾲĬ��λ��
+                # 起点（参考权重或上一阶段）的目标空间与本次不同：按本次数据一次性重锚定，
+                # 之后 target_power 与实际统计量一致，predict 侧据此还原，不会静默错位。
                 shaped = y ** power
                 self.meta["target_mean"] = float(shaped.mean())
                 self.meta["target_scale"] = max(float(shaped.std()), 1.0)
@@ -334,14 +334,14 @@ class Model:
                 raise ValueError("invalid checkpoint metadata")
             model.meta = json.loads(str(metadata))
             if "input_mode" not in model.meta:
-                # �ο���㲻�����ֶΣ�������ԭʼ 34 �С�����ǰģʽҪ׷�������У�
-                # �Ȱ��ο�������أ����Ȳ��䡢У��ͨ���������� train_run �õ�ѵ������
-                # ���� expand_inputs ��չ�������ڲ�֪������ͳ����������������һ��������
+                # 参考起点不含该字段，语义是原始 34 列。若当前模式要追加派生列，
+                # 先按参考语义加载（宽度不变、校验通过），再由 train_run 拿到训练集后
+                # 调用 expand_inputs 扩展，避免在不知道数据统计量的情况下臆造归一化参数。
                 model.meta["input_mode"] = "abs8" if INPUT_MODE == "abs8log" else INPUT_MODE
             elif model.meta["input_mode"] != INPUT_MODE:
                 raise ValueError("checkpoint input shaping mode %r does not match %r; "
                                  "predictions would silently differ" % (model.meta["input_mode"], INPUT_MODE))
-            # �ο���㲻�����ֶΣ���ͳ��������ԭʼĿ��ռ䣬fit ���ֻᰴ��ǰ�ݴ���ê����
+            # 参考起点不含该字段：其统计量属于原始目标空间，fit 首轮会按当前幂次重锚定。
             model.meta.setdefault("target_power", 1.0)
             model.params = {k: arrays[k].copy() for k in PARAMETERS}
             model.first = {k: arrays["adam_first_" + k].copy() for k in PARAMETERS}
