@@ -1,11 +1,22 @@
 {
-  "candidate": "r5",
+  "candidate": "r6",
+  "public_C": {
+    "rmse": 50.79303296962644,
+    "mae": 36.33972353467316
+  },
+  "C_epochs_attempted": 120,
+  "linux_C_contract_rounds": 1,
+  "linux_C_selected_rmse": 50.79303296962652,
+  "actual_pytrio": false,
+  "official_drift_stream": false,
+  "platform_trial_started": false,
   "source_sha256": {
-    "baselines/__init__.py": "3363d6112a78e5b4de3508da13e543708fc6a9019c65f3c8bcecb5178a321d7a",
+    "contest_submission.py": "9574be0a799f6d41bca427f25aee3e36904a0ee4402be9ffa0c9d1431e0825ed",
+    "Dockerfile": "06b5b9527bd3306e65bffaa764590a7b4a0d2ec386df4f8752029369b44de00a",
+    "harness.py": "6ef17e7dfd73558daf8464f7be8b1e963ccf103c76638c623911ec5c334c93f5",
     "baselines/data.py": "6099e312829ac3aaf48209ec1f618532c4a8552fedf73f09cf31c8876261db65",
     "baselines/model.py": "60329d1fefb09717dfa71bba6896baf31aa56e23690dec43d806029569996e93",
-    "contest_harness/__init__.py": "eb610b6a10989bb099b5d8ff17f6fa21fbe0ec74d1755fdd49c8334b7b69d390",
-    "contest_harness/__main__.py": "f7823547b47bbcd01220fb07ed71a2f0555e5ad5f5f3862cf2fbd149e3002f3a",
+    "baselines/__init__.py": "3363d6112a78e5b4de3508da13e543708fc6a9019c65f3c8bcecb5178a321d7a",
     "contest_harness/cli.py": "989160095a767588eac1bedb599369a23b631396b0d7b8053d9fbefdad64ed7e",
     "contest_harness/data.py": "b4337be78fd48154702ec34520448185c670979f6de2caeb37b0b358694b5508",
     "contest_harness/errors.py": "34bade6079dd8ee3224313d4a6808f13598d7fe18dd0fe99c2a56aa375a5ea7a",
@@ -13,40 +24,9 @@
     "contest_harness/protocol.py": "045442fed217ece668decb7a3e47aea1b6ddedd68e46b2bbcf56194ac22df93e",
     "contest_harness/round.py": "1353ca35ccddcadb67c3bcf67cf192a7bea52e017ad9379344b6c693f286a296",
     "contest_harness/transport.py": "ad44a367c6b75b2b0ea067dcdd9432834cb5dd3c739d994a62ec86dcb19888f8",
-    "contest_submission.py": "7f1fba1df0c1d5565c4c6a77d3028a1789f248d24fe292c991e0c9ef9b15aafc",
-    "Dockerfile": "06b5b9527bd3306e65bffaa764590a7b4a0d2ec386df4f8752029369b44de00a",
-    "harness.py": "6ef17e7dfd73558daf8464f7be8b1e963ccf103c76638c623911ec5c334c93f5"
+    "contest_harness/__init__.py": "eb610b6a10989bb099b5d8ff17f6fa21fbe0ec74d1755fdd49c8334b7b69d390",
+    "contest_harness/__main__.py": "f7823547b47bbcd01220fb07ed71a2f0555e5ad5f5f3862cf2fbd149e3002f3a"
   },
-  "validation": {
-    "A": {
-      "rounds": 10,
-      "selected_public_metric": 0.7371174988124154,
-      "source": "r4 unchanged A/B implementation",
-      "replayed_decision": true,
-      "metadata_removed": true
-    },
-    "B": {
-      "rounds": 10,
-      "selected_public_metric": 302.24472699682934,
-      "source": "r4 unchanged A/B implementation",
-      "replayed_decision": true,
-      "metadata_removed": true
-    },
-    "C": {
-      "rounds": 10,
-      "selected_public_metric": 50.63981572949037,
-      "source": "r5",
-      "replayed_decision": true,
-      "metadata_removed": true
-    },
-    "linux_C": {
-      "rounds": 3,
-      "selected_public_rmse": 50.63981572949037,
-      "cpus": 2,
-      "memory": "4g"
-    }
-  },
-  "actual_pytrio": false,
-  "official_drift_stream": false,
-  "validation_reused_for_selection": true
+  "limitation": "one round container validation; public validation reused; not a platform score",
+  "tar_sha256": "5f283d3ab9c24b4edeacc52e0603b8628f0f047ead5e33fc5339a866a32b8b07"
 }

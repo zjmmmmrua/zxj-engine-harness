@@ -1,34 +1,25 @@
-# 智训引擎 Harness — 本队独立源码仓库
+# 智训引擎 r6：独立试验候选
 
-北京工商大学 zjmmm 队。比赛提交的可复现源码与有限范围公开集验证记录。
+## 来源、协议与变更
+本候选基于r5，从平台给出的官方父检查点真实续训。沿用MLP架构与父检查点、输入语义及Adam状态；不重新初始化其他模型替代baseline，不读取隐藏数据或标签。SDK1.0.5，contest.harness.workspace.v2。A分类，B/C回归；每轮真实调用平台Qwen/Qwen3.8-27B，读历史、实验、依据结果选择或回滚。每个epoch仍保存公开验证最佳检查点及其优化器状态，C仍保留训练工况分位分组防退步门控。
 
-## 版本
+变更：C首轮学习率0.005改为0.003，最多120epoch，A/B和其余策略保持r5实现。
 
-此分支对应 **r5**；r4-20261130 与 r5-20261130 保存各自的固定候选，main 为最新候选。构建用的 contest_submission.py、baselines 与 contest_harness SDK 随源码提供。
+## 本地公开集证据
+公开验证RMSE越低越好：r4为50.954312；r5为50.639816；本候选为50.793033，MAE为36.339724。
+此候选测试另一条学习率轨迹，公开RMSE没有超过r5，不能声称综合性能已更强。
 
-来源：本队此前源码位于 https://github.com/zzt-Cu/zxj-bearing-rul/tree/r4-20261130 。这里迁移到本队有写权限的仓库，不声称重新创作官方SDK。contest_harness 1.0.5与官方基线接口来自比赛提供的SDK/公开包；保留其原文件和注释。比赛说明：https://rsi-index.115.zone/#rules 。
+已完成此候选C首轮2核4GiB Linux容器协议回放：真实训练、候选上传、保存状态、选中产物及预测，结果与独立公开集探针吻合。只验证1轮，没有冒称十轮或真实PyTRiO验证。A/B未修改的部分沿用r4/r5已有验证；r7额外做过A首轮原生协议回放。公开验证用于测量和选型，不参加梯度、标准化或分组阈值拟合；运行不依赖metadata或样本ID。已重复使用公开验证选型，真实隐藏漂移流和分数待平台试运行，不能承诺30分。
 
-## 算法与边界
+## 提交材料
+镜像标签：zxj-best-checkpoint:20261130-r6。单个Linux/amd64未压缩docker-save TAR。固定源码分支：https://github.com/zjmmmmrua/zxj-engine-harness/tree/r6-20261130 。使用本候选TAR与本说明，不能混用其他版本。
+训练记录项目：https://swanlab.cn/@zjmmmm/zxj-engine/v1/59vihb/overview 。本地回放证据随包提供，须与平台结果分开记录，不能将旧实验当成本候选真实网关结果。
+入口：python3 /app/harness.py describe、train、predict；预测加载平台指定产物。镜像不含API Key、训练数据或预训练检查点。
 
-从平台提供的官方父检查点真实续训，保存权重及Adam优化器状态。A分类，B/C回归；输入/目标语义和架构沿用父模型，B继承现有派生特征扩展。每轮真实调用平台模型网关，引用历史、实验、选择或回滚并保存实测记录。公开验证只用于测量与选择，不并入梯度训练或拟合统计量；不访问隐藏数据/标签，不将ID、metadata用作预测输入。
+TAR SHA256：5f283d3ab9c24b4edeacc52e0603b8628f0f047ead5e33fc5339a866a32b8b07
+训练主文件SHA256：9574be0a799f6d41bca427f25aee3e36904a0ee4402be9ffa0c9d1431e0825ed
 
-r4：A/C逐epoch保存最佳检查点；B首轮保持学习率0.03的六轨迹权重平均；C首轮40epoch、学习率0.005，并保留工况分组防退步及检查点平均。
+## 时间与使用
+这只是待平台比较的实验版本。18:00要求完成正式运行，版本号更高不表示得分更高；不要为了用完剩余试运行次数而耽误正式评测。不自动发起平台试运行或正式评测。
 
-r5：在r4上只把C首轮预算40延长到120epoch，仍受墙钟预算约束且选过程最佳；A/B及C后续策略不变。r5公开对照C RMSE从50.954312降到50.639816，但并非每个FD子集都改善，资源成本上升，不能据此承诺平台分数或30/35分。
-
-验证摘要与运行文件SHA256见 evidence/local-validation.json。固定有效回复的本地回放不是真实PyTRiO调用，也不是官方冻结漂移流；A/B的r5证据继承未改实现的r4对照，不冒称新增r5运行。
-
-## 构建与入口
-
-精确沿用本次容器基底：先加载本队交付的r4 docker-save TAR，然后执行本分支Dockerfile。基底是本机镜像，不是可从Docker Hub匿名下载的官方镜像。
-
-```sh
-docker load -i 智训引擎_提分候选r4_20261130.tar
-docker build --platform linux/amd64 --pull=false -t zxj-team:r5 .
-docker run --rm --network none --read-only zxj-team:r5
-docker save --platform linux/amd64 -o zxj-team-r5.tar zxj-team:r5
-```
-
-入口：python3 /app/harness.py describe、train、predict。依赖NumPy1.26.4、Python3.12（实际Linux镜像）；SDK1.0.5已随源码提供。只有公开源码，没有权重、数据集、API Key或TAR。官方父模型、公开数据和运行上下文由平台注入。
-
-SwanLab项目：https://swanlab.cn/@zjmmmm/zxj-engine/v1/59vihb/overview 。具体实验必须区分候选、本地回放与平台运行，不将旧记录冒充新验证。
+复建：先docker load本队r4 TAR，再docker build --platform linux/amd64 -t zxj-team:r6 源码。基底为本地r4镜像，不是公开Docker Hub镜像。官方数据/父模型由比赛平台提供。
