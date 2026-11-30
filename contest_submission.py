@@ -39,7 +39,7 @@ PROFILES = {
     "A": {
         "task": "classification", "metric": "macro_f1", "higher_is_better": True,
         "input_mode": "abs8", "target_power": 1.0, "classes": [],
-        "epochs": (48, 4, 3, 2, 2, 2, 2, 2, 2, 2),
+        "epochs": (24, 4, 3, 2, 2, 2, 2, 2, 2, 2),
         "min_gain": 0.005,
         "learning_rate": 0.005, "batch_size": 32,
         "epoch_choices": (2, 4, 6, 8, 12),
@@ -508,9 +508,9 @@ def train(rnd):
         execution_policy = "B_cold_start_lr_003_validated_against_0005"
     if key == "C":
         if rnd.round_index == 1:
-            learning_rate, epochs = .005, 120
+            learning_rate, epochs = .005, 80
             decision["batch_size"] = 256
-            execution_policy = "C_cold_start_extended120_best_checkpoint_probe"
+            execution_policy = "r7_C_cold_start_controlled_probe"
         else:
             epochs = max(8, min(epochs, 20))
             execution_policy = "C_minimum_eight_epoch_probe_with_best_checkpoint"
