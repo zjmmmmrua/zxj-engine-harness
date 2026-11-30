@@ -508,9 +508,9 @@ def train(rnd):
         execution_policy = "B_cold_start_lr_003_validated_against_0005"
     if key == "C":
         if rnd.round_index == 1:
-            learning_rate, epochs = .005, 40
+            learning_rate, epochs = .005, 120
             decision["batch_size"] = 256
-            execution_policy = "C_cold_start_public_sweep_winner"
+            execution_policy = "C_cold_start_extended120_best_checkpoint_probe"
         else:
             epochs = max(8, min(epochs, 20))
             execution_policy = "C_minimum_eight_epoch_probe_with_best_checkpoint"

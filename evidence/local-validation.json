@@ -1,5 +1,5 @@
 {
-  "candidate": "r4",
+  "candidate": "r5",
   "source_sha256": {
     "baselines/__init__.py": "3363d6112a78e5b4de3508da13e543708fc6a9019c65f3c8bcecb5178a321d7a",
     "baselines/data.py": "6099e312829ac3aaf48209ec1f618532c4a8552fedf73f09cf31c8876261db65",
@@ -13,31 +13,37 @@
     "contest_harness/protocol.py": "045442fed217ece668decb7a3e47aea1b6ddedd68e46b2bbcf56194ac22df93e",
     "contest_harness/round.py": "1353ca35ccddcadb67c3bcf67cf192a7bea52e017ad9379344b6c693f286a296",
     "contest_harness/transport.py": "ad44a367c6b75b2b0ea067dcdd9432834cb5dd3c739d994a62ec86dcb19888f8",
-    "contest_submission.py": "672968e181af76d03aa394b89b3788c7ba40597188288a7d2441748355db2f6a",
-    "Dockerfile": "a43c47e2f04382685d6cf07dde7bab9344302b75f931a50bd784db8e9ab4f363",
+    "contest_submission.py": "7f1fba1df0c1d5565c4c6a77d3028a1789f248d24fe292c991e0c9ef9b15aafc",
+    "Dockerfile": "06b5b9527bd3306e65bffaa764590a7b4a0d2ec386df4f8752029369b44de00a",
     "harness.py": "6ef17e7dfd73558daf8464f7be8b1e963ccf103c76638c623911ec5c334c93f5"
   },
   "validation": {
     "A": {
       "rounds": 10,
       "selected_public_metric": 0.7371174988124154,
-      "source": "r4",
+      "source": "r4 unchanged A/B implementation",
       "replayed_decision": true,
       "metadata_removed": true
     },
     "B": {
       "rounds": 10,
       "selected_public_metric": 302.24472699682934,
-      "source": "r4",
+      "source": "r4 unchanged A/B implementation",
       "replayed_decision": true,
       "metadata_removed": true
     },
     "C": {
       "rounds": 10,
-      "selected_public_metric": 50.95431160018253,
-      "source": "r4",
+      "selected_public_metric": 50.63981572949037,
+      "source": "r5",
       "replayed_decision": true,
       "metadata_removed": true
+    },
+    "linux_C": {
+      "rounds": 3,
+      "selected_public_rmse": 50.63981572949037,
+      "cpus": 2,
+      "memory": "4g"
     }
   },
   "actual_pytrio": false,

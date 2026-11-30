@@ -4,7 +4,7 @@
 
 ## �汾
 
-�˷�֧��Ӧ **r4**��r4-20261130 �� r5-20261130 ������ԵĹ̶���ѡ��main Ϊ���º�ѡ�������õ� contest_submission.py��baselines �� contest_harness SDK ��Դ���ṩ��
+�˷�֧��Ӧ **r5**��r4-20261130 �� r5-20261130 ������ԵĹ̶���ѡ��main Ϊ���º�ѡ�������õ� contest_submission.py��baselines �� contest_harness SDK ��Դ���ṩ��
 
 ��Դ�����Ӵ�ǰԴ��λ�� https://github.com/zzt-Cu/zxj-bearing-rul/tree/r4-20261130 ������Ǩ�Ƶ�������дȨ�޵Ĳֿ⣬���������´����ٷ�SDK��contest_harness 1.0.5��ٷ����߽ӿ����Ա����ṩ��SDK/��������������ԭ�ļ���ע�͡�����˵����https://rsi-index.115.zone/#rules ��
 
@@ -24,9 +24,9 @@ r5����r4��ֻ��C����Ԥ��40�ӳ���120epoch��
 
 ```sh
 docker load -i ��ѵ����_��ֺ�ѡr4_20261130.tar
-docker build -f Dockerfile.rebuild --platform linux/amd64 --pull=false -t zxj-team:r4 .
-docker run --rm --network none --read-only zxj-team:r4
-docker save --platform linux/amd64 -o zxj-team-r4.tar zxj-team:r4
+docker build --platform linux/amd64 --pull=false -t zxj-team:r5 .
+docker run --rm --network none --read-only zxj-team:r5
+docker save --platform linux/amd64 -o zxj-team-r5.tar zxj-team:r5
 ```
 
 ��ڣ�python3 /app/harness.py describe��train��predict������NumPy1.26.4��Python3.12��ʵ��Linux���񣩣�SDK1.0.5����Դ���ṩ��ֻ�й���Դ�룬û��Ȩ�ء����ݼ���API Key��TAR���ٷ���ģ�͡��������ݺ�������������ƽ̨ע�롣
